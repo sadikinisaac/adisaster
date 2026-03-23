@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FieldOps SG — Real-Time Field Inspection Command</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Rajdhani:wght@400;500;600;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════════════
+   FIELDOPS SG — Pipeline & Disaster Field Command
+   Aesthetic: Military HUD · Industrial precision
+   Phosphor green on carbon black · Amber alerts
+   ═══════════════════════════════════════════════════ */
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:         #030508;
+  --panel:      #060c12;
+  --panel2:     #0a1220;
+  --panel3:     #0f1a2a;
+  --border:     rgba(0,255,136,0.1);
+  --border2:    rgba(0,255,136,0.25);
+  --green:      #00ff88;
+  --green2:     #00cc6a;
+  --green-dim:  rgba(0,255,136,0.15);
+  --amber:      #ffaa00;
+  --amber-dim:  rgba(255,170,0,0.15);
+  --red:        #ff3333;
+  --red-dim:    rgba(255,51,51,0.15);
+  --blue:       #00aaff;
+  --blue-dim:   rgba(0,170,255,0.12);
+  --text:       #b8d4c8;
+  --muted:      #445566;
+  --critical:   #ff3333;
+  --warning:    #ffaa00;
+  --normal:     #00ff88;
+  --info:       #00aaff;
+  --mono:       'JetBrains Mono', monospace;
+  --display:    'Rajdhani', sans-serif;
+  --body:       'Inter', sans-serif;
+}
+
+html,body{height:100%;overflow:hidden;background:var(--bg);
+  font-family:var(--body);color:var(--text)}
+
+/* Scanline effect */
+body::after{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+  background:repeating-linear-gradient(0deg,
+    transparent,transparent 2px,rgba(0,0,0,0.04) 2px,rgba(0,0,0,0.04) 4px);
+}
+
+#app{display:flex;height:100vh;flex-direction:column}
+
+/* ══ TOPBAR ══ */
+#topbar{
+  height:48px;flex-shrink:0;z-index:2000;
+  background:var(--panel);
+  border-bottom:1px solid var(--border2);
+  display:flex;align-items:center;
+  box-shadow:0 2px 20px rgba(0,255,136,0.05);
+}
+.brand{
+  width:280px;min-width:280px;padding:0 16px;
+  border-right:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;height:100%;
+}
+.brand-mark{
+  width:30px;height:30px;flex-shrink:0;
+  border:1.5px solid var(--green);border-radius:4px;
+  display:flex;align-items:center;justify-content:center;font-size:0.9rem;
+  background:var(--green-dim);position:relative;overflow:hidden;
+}
+.brand-mark::after{
+  content:'';position:absolute;top:-50%;left:-50%;width:200%;height:200%;
+  background:linear-gradient(45deg,transparent 40%,rgba(0,255,136,0.1) 50%,transparent 60%);
+  animation:sweep 4s linear infinite;
+}
+@keyframes sweep{0%{transform:translateX(-100%) rotate(0deg)}100%{transform:translateX(100%) rotate(0deg)}}
+.brand-text{
+  font-family:var(--display);font-size:1.05rem;font-weight:700;
+  letter-spacing:0.12em;color:#fff;
+}
+.brand-text span{color:var(--green)}
+.brand-sub{font-family:var(--mono);font-size:0.42rem;color:var(--muted);
+  letter-spacing:0.2em;text-transform:uppercase;margin-top:1px}
+
+/* Status strip */
+.status-strip{
+  flex:1;padding:0 16px;display:flex;align-items:center;gap:16px;
+  border-right:1px solid var(--border);
+}
+.live-pill{
+  display:flex;align-items:center;gap:5px;padding:3px 10px;
+  background:rgba(0,255,136,0.08);border:1px solid rgba(0,255,136,0.2);
+  border-radius:2px;flex-shrink:0;
+}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 6px var(--green);animation:blink 1s ease infinite}
+@keyframes blink{0%,100%{opacity:1;box-shadow:0 0 6px var(--green)}50%{opacity:0.3;box-shadow:none}}
+.live-label{font-family:var(--mono);font-size:0.52rem;color:var(--green);letter-spacing:0.12em}
+
+.sys-time{font-family:var(--mono);font-size:0.7rem;color:var(--text);letter-spacing:0.06em}
+
+.stat-pill{
+  display:flex;align-items:center;gap:5px;padding:3px 9px;
+  border-radius:2px;font-family:var(--mono);font-size:0.54rem;
+  letter-spacing:0.06em;flex-shrink:0;
+}
+.stat-pill.green{background:rgba(0,255,136,0.07);border:1px solid rgba(0,255,136,0.2);color:var(--green)}
+.stat-pill.amber{background:rgba(255,170,0,0.07);border:1px solid rgba(255,170,0,0.2);color:var(--amber)}
+.stat-pill.red{background:rgba(255,51,51,0.07);border:1px solid rgba(255,51,51,0.2);color:var(--red)}
+
+/* Search */
+.tb-search{padding:0 12px;display:flex;gap:6px;flex-shrink:0}
+#srch{
+  width:200px;background:rgba(255,255,255,0.04);
+  border:1px solid var(--border);border-radius:3px;
+  padding:5px 10px;color:var(--text);font-family:var(--mono);
+  font-size:0.7rem;outline:none;transition:border 0.2s;
+}
+#srch:focus{border-color:var(--green2)}
+#srch::placeholder{color:var(--muted)}
+#srch-btn{
+  padding:5px 12px;border:1px solid var(--green2);border-radius:3px;
+  background:var(--green-dim);color:var(--green);cursor:pointer;
+  font-family:var(--mono);font-size:0.62rem;font-weight:600;
+  letter-spacing:0.08em;transition:all 0.2s;
+}
+#srch-btn:hover{background:rgba(0,255,136,0.25)}
+
+/* Team avatars */
+.team-strip{
+  padding:0 14px;display:flex;align-items:center;gap:6px;flex-shrink:0;
+  border-left:1px solid var(--border);
+}
+.av{
+  width:28px;height:28px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:0.6rem;font-weight:700;cursor:pointer;
+  position:relative;font-family:var(--display);border:2px solid;
+  transition:transform 0.15s;
+}
+.av:hover{transform:scale(1.1)}
+.av.online::after{
+  content:'';position:absolute;bottom:0;right:0;
+  width:8px;height:8px;border-radius:50%;background:var(--green);
+  border:1.5px solid var(--panel);box-shadow:0 0 4px var(--green);
+}
+.av.busy::after{content:'';position:absolute;bottom:0;right:0;
+  width:8px;height:8px;border-radius:50%;background:var(--amber);border:1.5px solid var(--panel)}
+
+/* ══ MAIN ══ */
+#main{display:flex;flex:1;overflow:hidden}
+
+/* ══ LEFT PANEL ══ */
+#left{
+  width:280px;min-width:280px;background:var(--panel);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.sec{
+  padding:8px 14px 6px;font-family:var(--mono);font-size:0.48rem;
+  letter-spacing:0.25em;text-transform:uppercase;
+  color:var(--green);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:7px;flex-shrink:0;
+}
+.sec::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
+
+/* Layer toggles */
+.lyr{
+  display:flex;align-items:center;gap:9px;padding:7px 14px;
+  cursor:pointer;transition:all 0.15s;border-left:3px solid transparent;
+  flex-shrink:0;
+}
+.lyr:hover{background:rgba(0,255,136,0.04)}
+.lyr.on{border-left-color:var(--green);background:rgba(0,255,136,0.03)}
+.lyr-ic{font-size:0.85rem;width:20px;text-align:center;flex-shrink:0}
+.lyr-n{font-size:0.68rem;flex:1;font-family:var(--display);font-weight:500;letter-spacing:0.04em}
+.lyr-n small{display:block;font-size:0.52rem;color:var(--muted);font-weight:400}
+.tog{width:30px;height:16px;border-radius:8px;background:rgba(255,255,255,0.08);
+  position:relative;flex-shrink:0;transition:background 0.2s;cursor:pointer}
+.tog.on{background:var(--green)}
+.tog::after{content:'';position:absolute;top:2px;left:2px;
+  width:12px;height:12px;border-radius:50%;background:#fff;transition:transform 0.2s}
+.tog.on::after{transform:translateX(14px)}
+
+/* Report feed */
+#feed{flex:1;overflow-y:auto;padding:0}
+#feed::-webkit-scrollbar{width:2px}
+#feed::-webkit-scrollbar-thumb{background:var(--border2)}
+
+.feed-item{
+  padding:9px 14px;border-bottom:1px solid var(--border);
+  cursor:pointer;transition:background 0.15s;
+  border-left:3px solid;
+}
+.feed-item:hover{background:rgba(255,255,255,0.02)}
+.feed-item.critical{border-left-color:var(--critical)}
+.feed-item.warning{border-left-color:var(--warning)}
+.feed-item.normal{border-left-color:var(--normal)}
+.feed-item.info{border-left-color:var(--info)}
+.fi-head{display:flex;align-items:center;gap:6px;margin-bottom:3px}
+.fi-type{font-family:var(--mono);font-size:0.45rem;letter-spacing:0.12em;
+  text-transform:uppercase;padding:1px 5px;border-radius:2px}
+.fi-type.critical{background:var(--red-dim);color:var(--red)}
+.fi-type.warning{background:var(--amber-dim);color:var(--amber)}
+.fi-type.normal{background:var(--green-dim);color:var(--green)}
+.fi-type.info{background:var(--blue-dim);color:var(--blue)}
+.fi-time{font-family:var(--mono);font-size:0.44rem;color:var(--muted);margin-left:auto}
+.fi-title{font-size:0.7rem;font-weight:600;color:var(--text);margin-bottom:2px;
+  font-family:var(--display);letter-spacing:0.03em}
+.fi-sub{font-size:0.58rem;color:var(--muted)}
+.fi-media{display:flex;gap:4px;margin-top:5px}
+.fi-thumb{
+  width:36px;height:28px;border-radius:2px;
+  background:var(--panel3);border:1px solid var(--border);
+  display:flex;align-items:center;justify-content:center;font-size:0.7rem;
+  cursor:pointer;transition:border-color 0.15s;overflow:hidden;position:relative;
+}
+.fi-thumb:hover{border-color:var(--green)}
+.fi-thumb.has-img img{width:100%;height:100%;object-fit:cover}
+.fi-thumb .badge{
+  position:absolute;bottom:1px;right:1px;
+  background:rgba(0,0,0,0.7);font-size:0.38rem;
+  font-family:var(--mono);color:var(--green);padding:1px 2px;border-radius:1px;
+}
+
+/* ══ MAP ══ */
+#map-wrap{flex:1;position:relative}
+#map{width:100%;height:100%;filter:brightness(0.9) contrast(1.05)}
+
+/* Map overlays */
+.bm-bar{position:absolute;top:10px;left:10px;z-index:500;display:flex;gap:4px}
+.bm{padding:4px 9px;border-radius:2px;cursor:pointer;
+  background:rgba(6,12,18,0.95);border:1px solid var(--border);
+  font-family:var(--mono);font-size:0.5rem;letter-spacing:0.1em;
+  text-transform:uppercase;color:var(--muted);transition:all 0.15s;backdrop-filter:blur(6px)}
+.bm:hover,.bm.on{background:rgba(0,255,136,0.08);border-color:var(--green);color:var(--green)}
+
+/* HUD legend */
+#hud-legend{
+  position:absolute;bottom:42px;left:10px;z-index:500;
+  background:rgba(6,12,18,0.95);border:1px solid var(--border);
+  border-radius:3px;padding:9px 12px;min-width:155px;backdrop-filter:blur(8px);
+}
+.hleg-t{font-family:var(--mono);font-size:0.46rem;letter-spacing:0.2em;
+  text-transform:uppercase;color:var(--green);margin-bottom:7px}
+.hleg-r{display:flex;align-items:center;gap:7px;font-size:0.6rem;
+  color:var(--text);margin-bottom:5px}
+.hleg-r:last-child{margin-bottom:0}
+.hleg-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.hleg-line{width:18px;height:2px;flex-shrink:0}
+.hleg-sq{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+
+/* Grid overlay button */
+.grid-btn{
+  position:absolute;top:10px;right:10px;z-index:500;
+  display:flex;gap:4px;
+}
+.grid-pill{
+  padding:4px 10px;border-radius:2px;cursor:pointer;
+  background:rgba(6,12,18,0.95);border:1px solid var(--border);
+  font-family:var(--mono);font-size:0.5rem;letter-spacing:0.1em;
+  text-transform:uppercase;color:var(--muted);transition:all 0.15s;
+}
+.grid-pill:hover,.grid-pill.on{
+  background:rgba(0,255,136,0.08);border-color:var(--green);color:var(--green)}
+
+/* Controls */
+.mc{position:absolute;bottom:42px;right:10px;z-index:500;
+  display:flex;flex-direction:column;gap:4px}
+.mcb{width:30px;height:30px;border-radius:2px;
+  background:rgba(6,12,18,0.95);border:1px solid var(--border);
+  color:var(--muted);display:flex;align-items:center;justify-content:center;
+  cursor:pointer;font-size:0.85rem;transition:all 0.15s}
+.mcb:hover{background:rgba(0,255,136,0.08);border-color:var(--green);color:var(--green)}
+
+/* Status bar */
+.mapbar{
+  position:absolute;bottom:0;left:0;right:0;z-index:500;
+  background:rgba(6,12,18,0.96);border-top:1px solid var(--border);
+  padding:4px 14px;display:flex;justify-content:space-between;
+  font-family:var(--mono);font-size:0.48rem;color:var(--muted);
+}
+.mapbar span{color:var(--green)}
+
+/* ══ RIGHT PANEL ══ */
+#right{
+  width:340px;min-width:340px;background:var(--panel);
+  border-left:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+
+/* Media viewer */
+#media-view{
+  height:200px;flex-shrink:0;background:var(--bg);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  position:relative;overflow:hidden;
+}
+#media-view .placeholder{
+  text-align:center;color:var(--muted);
+}
+#media-view .placeholder .icon{font-size:2rem;margin-bottom:6px;opacity:0.3}
+#media-view .placeholder p{font-family:var(--mono);font-size:0.54rem;letter-spacing:0.1em}
+#media-img{width:100%;height:100%;object-fit:cover;display:none}
+#media-video{width:100%;height:100%;object-fit:cover;display:none}
+.media-badge{
+  position:absolute;top:8px;left:8px;z-index:10;
+  background:rgba(6,12,18,0.9);border:1px solid var(--border2);
+  border-radius:2px;padding:2px 7px;
+  font-family:var(--mono);font-size:0.46rem;color:var(--green);
+  letter-spacing:0.12em;text-transform:uppercase;
+}
+.media-controls{
+  position:absolute;bottom:8px;right:8px;z-index:10;display:flex;gap:4px;
+}
+.mc2{
+  width:24px;height:24px;border-radius:2px;
+  background:rgba(6,12,18,0.88);border:1px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;font-size:0.7rem;color:var(--muted);transition:all 0.15s;
+}
+.mc2:hover{border-color:var(--green);color:var(--green)}
+
+/* Inspection form */
+#insp-panel{flex:1;overflow-y:auto;padding:0}
+#insp-panel::-webkit-scrollbar{width:2px}
+#insp-panel::-webkit-scrollbar-thumb{background:var(--border2)}
+
+.insp-card{padding:10px 14px;border-bottom:1px solid var(--border)}
+.ic-header{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.ic-sev{
+  padding:2px 7px;border-radius:2px;font-family:var(--mono);
+  font-size:0.46rem;letter-spacing:0.1em;text-transform:uppercase;flex-shrink:0;
+}
+.ic-sev.critical{background:var(--red-dim);color:var(--red);border:1px solid rgba(255,51,51,0.3)}
+.ic-sev.warning{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(255,170,0,0.3)}
+.ic-sev.normal{background:var(--green-dim);color:var(--green);border:1px solid rgba(0,255,136,0.3)}
+.ic-id{font-family:var(--mono);font-size:0.5rem;color:var(--muted)}
+.ic-title{font-family:var(--display);font-size:0.82rem;font-weight:700;
+  color:var(--text);margin-bottom:3px}
+.ic-loc{font-family:var(--mono);font-size:0.54rem;color:var(--blue);margin-bottom:6px}
+.ic-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:7px}
+.ic-box{background:var(--panel3);border:1px solid var(--border);
+  border-radius:2px;padding:5px 7px}
+.ic-val{font-family:var(--mono);font-size:0.72rem;color:var(--text);display:block}
+.ic-key{font-size:0.44rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em}
+.ic-note{font-size:0.62rem;color:var(--muted);line-height:1.55;
+  border-left:2px solid var(--border2);padding-left:7px;font-style:italic;margin-bottom:7px}
+.ic-media-row{display:flex;gap:5px;margin-bottom:7px;flex-wrap:wrap}
+.ic-thumb{
+  width:55px;height:42px;border-radius:2px;
+  background:var(--panel3);border:1px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:border-color 0.15s;overflow:hidden;position:relative;
+}
+.ic-thumb:hover{border-color:var(--green)}
+.ic-thumb img{width:100%;height:100%;object-fit:cover}
+.ic-thumb .vid-badge{
+  position:absolute;inset:0;background:rgba(0,0,0,0.5);
+  display:flex;align-items:center;justify-content:center;font-size:1.2rem;
+}
+.action-row{display:flex;gap:5px}
+.act-btn{
+  flex:1;padding:6px 4px;border-radius:2px;border:1px solid;cursor:pointer;
+  font-family:var(--mono);font-size:0.52rem;font-weight:600;
+  letter-spacing:0.07em;text-transform:uppercase;text-align:center;
+  transition:all 0.15s;
+}
+.act-btn.ack{background:var(--green-dim);border-color:var(--green2);color:var(--green)}
+.act-btn.ack:hover{background:rgba(0,255,136,0.25)}
+.act-btn.flag{background:var(--amber-dim);border-color:var(--amber);color:var(--amber)}
+.act-btn.flag:hover{background:rgba(255,170,0,0.25)}
+.act-btn.escalate{background:var(--red-dim);border-color:var(--red);color:var(--red)}
+.act-btn.escalate:hover{background:rgba(255,51,51,0.25)}
+
+/* Upload section */
+#upload-section{
+  border-top:1px solid var(--border);padding:10px 14px;flex-shrink:0;
+  background:var(--panel2);
+}
+.up-title{font-family:var(--mono);font-size:0.48rem;letter-spacing:0.2em;
+  text-transform:uppercase;color:var(--green);margin-bottom:8px}
+.up-row{display:flex;gap:6px;margin-bottom:6px}
+.up-btn{
+  flex:1;padding:7px 4px;border-radius:2px;border:1px solid var(--border);
+  background:var(--panel3);cursor:pointer;text-align:center;
+  font-family:var(--mono);font-size:0.52rem;color:var(--muted);
+  transition:all 0.15s;display:flex;flex-direction:column;align-items:center;gap:3px;
+}
+.up-btn:hover{border-color:var(--green);color:var(--green);background:rgba(0,255,136,0.04)}
+.up-btn .ub-icon{font-size:1.1rem}
+.send-btn{
+  width:100%;padding:8px;border-radius:2px;border:none;cursor:pointer;
+  background:linear-gradient(135deg,var(--green2),var(--green));
+  color:#000;font-family:var(--mono);font-size:0.62rem;font-weight:700;
+  letter-spacing:0.1em;text-transform:uppercase;transition:opacity 0.2s;
+}
+.send-btn:hover{opacity:0.85}
+.send-btn:disabled{opacity:0.4;cursor:not-allowed}
+
+/* Progress bar */
+.prog-wrap{height:3px;background:rgba(255,255,255,0.06);border-radius:2px;overflow:hidden;display:none}
+.prog-bar{height:100%;background:var(--green);width:0%;transition:width 0.3s;
+  box-shadow:0 0 6px var(--green)}
+
+/* Chat / message strip */
+#msg-strip{
+  border-top:1px solid var(--border);height:130px;flex-shrink:0;
+  background:var(--panel);display:flex;flex-direction:column;
+}
+.msg-feed{flex:1;overflow-y:auto;padding:6px 12px}
+.msg-feed::-webkit-scrollbar{width:2px}
+.msg-feed::-webkit-scrollbar-thumb{background:var(--border2)}
+.msg-row{margin-bottom:5px;display:flex;gap:7px;align-items:flex-start}
+.msg-av{width:18px;height:18px;border-radius:50%;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;font-size:0.5rem;
+  font-weight:700;border:1px solid;font-family:var(--display)}
+.msg-body{flex:1}
+.msg-meta{font-family:var(--mono);font-size:0.42rem;color:var(--muted);margin-bottom:1px}
+.msg-text{font-size:0.62rem;color:var(--text);line-height:1.4}
+.msg-input-row{display:flex;gap:5px;padding:5px 10px;border-top:1px solid var(--border)}
+#msg-in{
+  flex:1;background:var(--panel3);border:1px solid var(--border);
+  border-radius:2px;padding:4px 8px;color:var(--text);
+  font-family:var(--mono);font-size:0.62rem;outline:none;
+}
+#msg-in:focus{border-color:var(--green2)}
+#msg-in::placeholder{color:var(--muted)}
+#msg-send{
+  padding:4px 10px;border:1px solid var(--green2);border-radius:2px;
+  background:var(--green-dim);color:var(--green);cursor:pointer;
+  font-family:var(--mono);font-size:0.58rem;letter-spacing:0.06em;
+  transition:all 0.2s;
+}
+#msg-send:hover{background:rgba(0,255,136,0.2)}
+
+/* Toast */
+.toast{
+  position:fixed;bottom:50px;left:50%;transform:translateX(-50%);
+  background:rgba(6,12,18,0.97);border:1px solid var(--green2);
+  border-radius:3px;padding:7px 16px;font-family:var(--mono);
+  font-size:0.62rem;color:var(--green);z-index:9998;
+  white-space:nowrap;pointer-events:none;animation:tin 3s ease forwards;
+  box-shadow:0 0 20px rgba(0,255,136,0.1);
+}
+@keyframes tin{
+  0%{opacity:0;transform:translateX(-50%) translateY(6px)}
+  12%{opacity:1;transform:translateX(-50%) translateY(0)}
+  75%{opacity:1}100%{opacity:0}
+}
+
+/* Popup */
+.leaflet-popup-content-wrapper{
+  background:rgba(6,12,18,0.98) !important;
+  border:1px solid var(--border2) !important;
+  border-radius:4px !important;
+  box-shadow:0 8px 32px rgba(0,0,0,0.8),0 0 20px rgba(0,255,136,0.05) !important;
+  padding:0 !important;
+}
+.leaflet-popup-content{margin:0 !important;min-width:220px}
+.leaflet-popup-tip{background:rgba(6,12,18,0.98) !important}
+.leaflet-popup-close-button{color:var(--muted) !important;top:8px !important;right:8px !important}
+.leaflet-control-zoom{display:none}
+.leaflet-control-attribution{background:rgba(6,12,18,0.8) !important;color:#333 !important;font-size:7px !important}
+
+/* Pulsing alert ring */
+@keyframes ping{
+  0%{transform:scale(1);opacity:0.8}
+  100%{transform:scale(2.2);opacity:0}
+}
+.pulse-ring{animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite}
+
+/* Grid lines overlay */
+#grid-overlay{
+  position:absolute;inset:0;pointer-events:none;z-index:400;
+  display:none;
+  background-image:
+    linear-gradient(rgba(0,255,136,0.04) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,255,136,0.04) 1px,transparent 1px);
+  background-size:80px 80px;
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ══ TOPBAR ══ -->
+<div id="topbar">
+  <div class="brand">
+    <div class="brand-mark">🔬</div>
+    <div>
+      <div class="brand-text">Field<span>Ops</span> SG</div>
+      <div class="brand-sub">Pipeline &amp; Disaster Field Command</div>
+    </div>
+  </div>
+
+  <div class="status-strip">
+    <div class="live-pill">
+      <div class="live-dot"></div>
+      <div class="live-label">LIVE</div>
+    </div>
+    <div class="sys-time" id="sys-time">—</div>
+    <div class="stat-pill green" id="pill-online">● 4 Online</div>
+    <div class="stat-pill amber" id="pill-active">⬡ 3 Active</div>
+    <div class="stat-pill red" id="pill-crit">⚠ 2 Critical</div>
+  </div>
+
+  <div class="tb-search">
+    <input id="srch" type="text" placeholder="Search location…" autocomplete="off">
+    <button id="srch-btn" onclick="doSearch()">Find</button>
+  </div>
+
+  <div class="team-strip" id="team-strip">
+    <!-- built by JS -->
+  </div>
+</div>
+
+<!-- ══ MAIN ══ -->
+<div id="main">
+
+  <!-- LEFT -->
+  <div id="left">
+    <div class="sec">Layers</div>
+    <div id="layer-list"></div>
+    <div class="sec">Live Reports <span id="feed-count" style="color:var(--text);font-size:0.55rem;margin-left:4px"></span></div>
+    <div id="feed"></div>
+  </div>
+
+  <!-- MAP -->
+  <div id="map-wrap">
+    <div id="map"></div>
+    <div id="grid-overlay"></div>
+
+    <div class="bm-bar">
+      <div class="bm on" onclick="setBM('sat',this)">Satellite</div>
+      <div class="bm" onclick="setBM('str',this)">Street</div>
+      <div class="bm" onclick="setBM('topo',this)">Topo</div>
+      <div class="bm" onclick="setBM('dark',this)">Dark</div>
+    </div>
+
+    <div class="grid-btn">
+      <div class="grid-pill" id="grid-btn" onclick="toggleGrid()">⊞ Grid</div>
+      <div class="grid-pill" onclick="resetView()">⤢ Overview</div>
+    </div>
+
+    <div id="hud-legend">
+      <div class="hleg-t">Field Legend</div>
+      <div class="hleg-r"><div class="hleg-dot" style="background:#ff3333;box-shadow:0 0 5px #ff3333"></div>Critical incident</div>
+      <div class="hleg-r"><div class="hleg-dot" style="background:#ffaa00"></div>Warning / defect</div>
+      <div class="hleg-r"><div class="hleg-dot" style="background:#00ff88"></div>Inspection point</div>
+      <div class="hleg-r"><div class="hleg-dot" style="background:#00aaff"></div>Team member</div>
+      <div class="hleg-r"><div class="hleg-line" style="background:#00ff88;height:2px;border-radius:1px"></div>Pipeline route</div>
+      <div class="hleg-r"><div class="hleg-sq" style="background:rgba(255,170,0,0.2);border:1px solid #ffaa00"></div>Disaster zone</div>
+    </div>
+
+    <div class="mc">
+      <div class="mcb" onclick="map.zoomIn()">＋</div>
+      <div class="mcb" onclick="map.zoomOut()">－</div>
+      <div class="mcb" onclick="locateMe()" title="My position">⊙</div>
+    </div>
+
+    <div class="mapbar">
+      <div>LAT <span id="m-lat">1.3521</span> &nbsp; LNG <span id="m-lng">103.8198</span> &nbsp; Z <span id="m-z">12</span></div>
+      <div>FieldOps SG · Pipeline &amp; Disaster Command · <span>Singapore</span></div>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div id="right">
+    <div class="sec">Media Viewer</div>
+
+    <div id="media-view">
+      <img id="media-img" src="" alt="inspection media">
+      <video id="media-video" controls></video>
+      <div class="placeholder" id="media-placeholder">
+        <div class="icon">📡</div>
+        <p>SELECT A REPORT TO VIEW MEDIA</p>
+      </div>
+      <div class="media-badge" id="media-badge" style="display:none">LIVE FEED</div>
+      <div class="media-controls">
+        <div class="mc2" onclick="fullscreenMedia()" title="Fullscreen">⛶</div>
+        <div class="mc2" onclick="clearMedia()" title="Close">✕</div>
+      </div>
+    </div>
+
+    <div class="sec">Inspection Detail</div>
+    <div id="insp-panel">
+      <div style="padding:16px 14px;font-family:var(--mono);font-size:0.54rem;
+        color:var(--muted);text-align:center;letter-spacing:0.1em">
+        SELECT REPORT FROM FEED →
+      </div>
+    </div>
+
+    <div id="upload-section">
+      <div class="up-title">📤 Send to Team</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:6px">
+        <select id="up-type" style="background:var(--panel3);border:1px solid var(--border);
+          border-radius:2px;padding:5px 7px;color:var(--text);
+          font-family:var(--mono);font-size:0.58rem;outline:none;grid-column:1/-1">
+          <option value="">-- Select Report Type --</option>
+          <option value="pipeline">Pipeline Inspection</option>
+          <option value="structural">Structural Assessment</option>
+          <option value="flood">Flood Monitoring</option>
+          <option value="electrical">Electrical Hazard</option>
+          <option value="gas">Gas Leak Detection</option>
+          <option value="debris">Debris / Obstruction</option>
+        </select>
+        <select id="up-sev" style="background:var(--panel3);border:1px solid var(--border);
+          border-radius:2px;padding:5px 7px;color:var(--text);
+          font-family:var(--mono);font-size:0.58rem;outline:none">
+          <option value="normal">Normal</option>
+          <option value="warning">Warning</option>
+          <option value="critical">Critical</option>
+        </select>
+        <input id="up-loc" type="text" placeholder="Location description…"
+          style="background:var(--panel3);border:1px solid var(--border);border-radius:2px;
+          padding:5px 7px;color:var(--text);font-family:var(--mono);font-size:0.58rem;
+          outline:none;grid-column:1/-1">
+      </div>
+      <textarea id="up-note" rows="2" placeholder="Inspection notes…"
+        style="width:100%;background:var(--panel3);border:1px solid var(--border);
+        border-radius:2px;padding:5px 7px;color:var(--text);font-family:var(--mono);
+        font-size:0.58rem;outline:none;resize:none;margin-bottom:6px"></textarea>
+
+      <div class="up-row">
+        <div class="up-btn" onclick="triggerUpload('image')">
+          <div class="ub-icon">📷</div>
+          <div>Photo</div>
+        </div>
+        <div class="up-btn" onclick="triggerUpload('video')">
+          <div class="ub-icon">🎥</div>
+          <div>Video</div>
+        </div>
+        <div class="up-btn" onclick="captureLocation()">
+          <div class="ub-icon">📍</div>
+          <div>Location</div>
+        </div>
+        <div class="up-btn" onclick="triggerUpload('document')">
+          <div class="ub-icon">📋</div>
+          <div>Report</div>
+        </div>
+      </div>
+      <input type="file" id="file-input" multiple accept="image/*,video/*,.pdf" style="display:none">
+      <div class="prog-wrap" id="prog-wrap"><div class="prog-bar" id="prog-bar"></div></div>
+      <div style="height:4px"></div>
+      <button class="send-btn" id="send-btn" onclick="sendReport()">⟶ BROADCAST TO TEAM</button>
+    </div>
+
+    <!-- Team chat -->
+    <div class="sec">Team Chat</div>
+    <div id="msg-strip">
+      <div class="msg-feed" id="msg-feed"></div>
+      <div class="msg-input-row">
+        <input id="msg-in" type="text" placeholder="Type message… (Enter to send)">
+        <button id="msg-send" onclick="sendMsg()">Send</button>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end main -->
+</div><!-- end app -->
+
+<script>
+// ══════════════════════════════════════════════════════════
+//  TEAM DATA
+// ══════════════════════════════════════════════════════════
+const TEAM = [
+  { id:'A1', name:'Ahmad Razif',    role:'Field Inspector',     color:'#00ff88', bg:'rgba(0,255,136,0.15)', lat:1.3100, lon:103.8200, status:'online',  unit:'FIELD-01' },
+  { id:'SS', name:'Siti Suraya',    role:'Pipeline Engineer',   color:'#00aaff', bg:'rgba(0,170,255,0.15)', lat:1.2900, lon:103.8600, status:'online',  unit:'FIELD-02' },
+  { id:'KH', name:'Kevin Ho',       role:'Safety Officer',      color:'#ffaa00', bg:'rgba(255,170,0,0.15)', lat:1.3400, lon:103.7900, status:'busy',    unit:'FIELD-03' },
+  { id:'PN', name:'Priya Nair',     role:'Disaster Response',   color:'#ff6699', bg:'rgba(255,102,153,0.15)',lat:1.2700, lon:103.8400, status:'online', unit:'CMD-01'   },
+  { id:'LW', name:'Lim Wei',        role:'GIS Analyst',         color:'#aa88ff', bg:'rgba(170,136,255,0.15)',lat:1.3521, lon:103.8198, status:'online', unit:'CMD-02'   },
+];
+
+// Build team avatars
+const teamStrip=document.getElementById('team-strip');
+TEAM.forEach(m=>{
+  const d=document.createElement('div');
+  d.className=`av ${m.status}`;
+  d.style.cssText=`color:${m.color};background:${m.bg};border-color:${m.color}`;
+  d.textContent=m.id;
+  d.title=`${m.name} · ${m.role} · ${m.unit}`;
+  d.onclick=()=>{ map.flyTo([m.lat,m.lon],15,{duration:0.8}); toast(`📍 ${m.name} — ${m.unit}`); };
+  teamStrip.appendChild(d);
+});
+
+// ══════════════════════════════════════════════════════════
+//  PIPELINE & INSPECTION DATA — Singapore context
+// ══════════════════════════════════════════════════════════
+const PIPELINES = [
+  // Main gas transmission pipelines
+  {name:'Jurong Island Gas Main',   coords:[[1.2650,103.6700],[1.2800,103.7200],[1.2900,103.7600],[1.2950,103.7900]],color:'#00ff88'},
+  {name:'Marina Bay Distribution',  coords:[[1.2780,103.8468],[1.2820,103.8550],[1.2850,103.8600],[1.2900,103.8650]],color:'#00ff88'},
+  {name:'Senoko Power Corridor',    coords:[[1.4400,103.7900],[1.4200,103.8000],[1.4000,103.8100],[1.3800,103.8200]],color:'#00aaff'},
+  {name:'Tuas Industrial Pipeline', coords:[[1.2950,103.6300],[1.3100,103.6700],[1.3200,103.7000]],color:'#00ff88'},
+  {name:'NEWater Pipeline — East',  coords:[[1.3200,103.9100],[1.3100,103.9300],[1.3050,103.9600]],color:'#00aaff'},
+];
+
+// Inspection reports with embedded media
+const REPORTS = [
+  { id:'RPT-001', sev:'critical', type:'Gas Leak Detection', team:'A1',
+    lat:1.2920, lon:103.7850,
+    loc:'Jurong Island Gas Main — KP 4.2', unit:'FIELD-01',
+    note:'Methane readings 45% LEL at valve station VS-4. Corrosion visible on flanged joint. Area cordoned off. EMA notified. Immediate shut-down protocol initiated.',
+    temp:'32°C', pressure:'8.4 bar', material:'CS Sch40', installed:2004,
+    time:'09:14', inspector:'Ahmad Razif',
+    thumbs:[{type:'img',emoji:'🔥',label:'Flange corrosion'},{type:'img',emoji:'📊',label:'Gas reading'},{type:'vid',emoji:'🎥',label:'Site video'}],
+    dispatched:true },
+
+  { id:'RPT-002', sev:'warning', type:'Pipeline Inspection', team:'SS',
+    lat:1.2840, lon:103.8530,
+    loc:'Marina Bay Distribution — Node MB-7', unit:'FIELD-02',
+    note:'Minor coating holiday detected at pipe bend. UT reading shows wall loss of 12%. Within acceptable limits but monitor. Schedule next inspection in 3 months.',
+    temp:'31°C', pressure:'6.2 bar', material:'CS Sch80', installed:2011,
+    time:'10:32', inspector:'Siti Suraya',
+    thumbs:[{type:'img',emoji:'🔍',label:'UT scan'},{type:'img',emoji:'📐',label:'Measurement'}],
+    dispatched:true },
+
+  { id:'RPT-003', sev:'warning', type:'Flood Monitoring', team:'KH',
+    lat:1.3380, lon:103.7920,
+    loc:'Bukit Timah Canal — Station BT-3', unit:'FIELD-03',
+    note:'Water level at 1.8m (warning threshold 2.0m). Debris accumulation at screen. Rising trend over past 2 hours. SCDF alerted. Downstream low-lying areas on standby.',
+    temp:'—', pressure:'—', material:'Concrete canal', installed:1998,
+    time:'11:05', inspector:'Kevin Ho',
+    thumbs:[{type:'img',emoji:'🌊',label:'Water level'},{type:'vid',emoji:'🎥',label:'Flow rate'}],
+    dispatched:true },
+
+  { id:'RPT-004', sev:'normal', type:'Structural Assessment', team:'PN',
+    lat:1.2760, lon:103.8450,
+    loc:'Cross Island Pipeline — Bridge Crossing BC-12', unit:'CMD-01',
+    note:'Annual structural inspection of pipeline bridge crossing at Kallang River. Bearings in good condition. No signs of settlement. Anti-corrosion coating intact. Passed.',
+    temp:'30°C', pressure:'5.8 bar', material:'API 5L X65', installed:2016,
+    time:'13:20', inspector:'Priya Nair',
+    thumbs:[{type:'img',emoji:'🏗',label:'Bridge bearing'},{type:'img',emoji:'✅',label:'Coating check'}],
+    dispatched:true },
+
+  { id:'RPT-005', sev:'critical', type:'Electrical Hazard', team:'LW',
+    lat:1.4100, lon:103.8050,
+    loc:'Senoko Power Corridor — Junction SPC-08', unit:'CMD-02',
+    note:'CRITICAL: Exposed HV cable detected following ground subsidence. 22kV line at risk. SP PowerGrid emergency team dispatched. Exclusion zone 50m radius established.',
+    temp:'—', pressure:'—', material:'XLPE HV Cable', installed:2008,
+    time:'14:47', inspector:'Lim Wei',
+    thumbs:[{type:'img',emoji:'⚡',label:'Exposed cable'},{type:'vid',emoji:'🎥',label:'Subsidence video'},{type:'img',emoji:'🚧',label:'Exclusion zone'}],
+    dispatched:true },
+];
+
+// Disaster zones
+const DISASTER_ZONES = [
+  { name:'Flash Flood — Bukit Timah Rd', lat:1.338, lon:103.792, radius:400, color:'#00aaff', sev:'warning',
+    desc:'Water levels rising. Residents advised to avoid low-lying areas.' },
+  { name:'Jurong Gas Incident Exclusion', lat:1.2920, lon:103.785, radius:200, color:'#ff3333', sev:'critical',
+    desc:'Gas leak at valve station. 200m exclusion zone active. Do not enter.' },
+  { name:'Senoko HV Cable Exclusion',     lat:1.4100, lon:103.805, radius:150, color:'#ffaa00', sev:'warning',
+    desc:'Exposed HV cable. SP PowerGrid responding. 50m exclusion zone.' },
+];
+
+const LAYER_DEFS = [
+  {id:'pipelines',  name:'Pipeline Network',      desc:'Gas, water, NEWater routes',   icon:'━', on:true},
+  {id:'reports',    name:'Inspection Points',      desc:'Active field reports',         icon:'🔬', on:true},
+  {id:'team',       name:'Team Positions',         desc:'Live field agent locations',   icon:'👥', on:true},
+  {id:'disaster',   name:'Incident Zones',         desc:'Active exclusion areas',       icon:'⚠', on:true},
+  {id:'infra',      name:'Infrastructure',         desc:'MRT, roads, landmarks',        icon:'🏗', on:false},
+];
+
+// ══════════════════════════════════════════════════════════
+//  MAP INIT
+// ══════════════════════════════════════════════════════════
+const SG = [1.3521, 103.8198];
+const map = L.map('map',{center:SG,zoom:12,zoomControl:false,minZoom:10,maxZoom:18});
+
+const BMS = {
+  sat:  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri',maxZoom:20}),
+  str:  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OSM',maxZoom:19}),
+  topo: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri Topo',maxZoom:20}),
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'CartoDB',maxZoom:19}),
+};
+BMS.sat.addTo(map); let curBM='sat';
+
+function setBM(k,el){
+  map.removeLayer(BMS[curBM]);BMS[k].addTo(map);curBM=k;
+  document.querySelectorAll('.bm').forEach(b=>b.classList.remove('on'));
+  if(el)el.classList.add('on');
+}
+
+// Layer groups
+const LG={};
+LAYER_DEFS.forEach(d=>{ LG[d.id]=L.layerGroup(); if(d.on)LG[d.id].addTo(map); });
+
+// ── Pipelines
+PIPELINES.forEach(p=>{
+  L.polyline(p.coords,{color:p.color,weight:3,opacity:0.7,dashArray:null})
+   .bindTooltip(p.name,{sticky:true,className:'',direction:'top'})
+   .addTo(LG.pipelines);
+  // Pipeline nodes
+  p.coords.forEach((c,i)=>{
+    if(i===0||i===p.coords.length-1){
+      L.circleMarker(c,{radius:4,color:p.color,fillColor:p.color,
+        fillOpacity:0.8,weight:1.5}).addTo(LG.pipelines);
+    }
+  });
+});
+
+// ── Disaster zones
+DISASTER_ZONES.forEach(z=>{
+  L.circle([z.lat,z.lon],{
+    radius:z.radius,color:z.color,fillColor:z.color,
+    fillOpacity:0.12,weight:1.5,dashArray:'5 4',
+  }).bindPopup(`<div style="padding:12px;font-family:var(--mono)">
+    <div style="font-size:0.46rem;color:${z.color};letter-spacing:0.15em;text-transform:uppercase;margin-bottom:4px">
+      ⚠ ${z.sev.toUpperCase()} ZONE
+    </div>
+    <div style="font-size:0.78rem;font-weight:600;color:#b8d4c8;margin-bottom:5px;
+      font-family:var(--display)">${z.name}</div>
+    <div style="font-size:0.6rem;color:#445566;line-height:1.5">${z.desc}</div>
+  </div>`,{maxWidth:240}).addTo(LG.disaster);
+});
+
+// ── Team markers
+function teamIcon(m){
+  return L.divIcon({
+    className:'',
+    html:`<div style="width:22px;height:22px;border-radius:50%;background:${m.bg};
+      border:2px solid ${m.color};display:flex;align-items:center;justify-content:center;
+      font-size:0.52rem;font-weight:700;color:${m.color};
+      box-shadow:0 0 8px ${m.color}55;font-family:var(--display);">${m.id}</div>`,
+    iconSize:[22,22],iconAnchor:[11,11],popupAnchor:[0,-13]
+  });
+}
+TEAM.forEach(m=>{
+  L.marker([m.lat,m.lon],{icon:teamIcon(m)})
+   .bindPopup(`<div style="padding:11px;font-family:var(--mono)">
+     <div style="font-size:0.46rem;color:${m.color};letter-spacing:0.15em;text-transform:uppercase;margin-bottom:3px">
+       ${m.unit} · ${m.status.toUpperCase()}
+     </div>
+     <div style="font-size:0.82rem;font-weight:700;color:#b8d4c8;margin-bottom:2px;font-family:var(--display)">${m.name}</div>
+     <div style="font-size:0.58rem;color:#445566;margin-bottom:7px">${m.role}</div>
+     <button onclick="sendMsg('To ${m.id}: ')" style="
+       width:100%;padding:5px;border:1px solid rgba(0,255,136,0.3);border-radius:2px;
+       background:rgba(0,255,136,0.08);color:#00ff88;cursor:pointer;
+       font-family:var(--mono);font-size:0.52rem;letter-spacing:0.08em">
+       ✉ MESSAGE
+     </button>
+   </div>`,{maxWidth:220}).addTo(LG.team);
+});
+
+// ── Report markers
+function reportIcon(r){
+  const col=r.sev==='critical'?'#ff3333':r.sev==='warning'?'#ffaa00':'#00ff88';
+  const pulse=r.sev==='critical';
+  return L.divIcon({
+    className:'',
+    html:`<div style="position:relative">
+      ${pulse?`<div class="pulse-ring" style="position:absolute;inset:-4px;border-radius:50%;
+        border:2px solid ${col};opacity:0.6"></div>`:''}
+      <div style="width:20px;height:20px;border-radius:50%;background:${col}22;
+        border:2px solid ${col};display:flex;align-items:center;justify-content:center;
+        font-size:0.55rem;font-weight:700;color:${col};
+        box-shadow:0 0 ${pulse?'12':'6'}px ${col}55;cursor:pointer;
+        font-family:var(--mono);">●</div>
+    </div>`,
+    iconSize:[20,20],iconAnchor:[10,10],popupAnchor:[0,-12]
+  });
+}
+
+REPORTS.forEach(r=>{
+  const col=r.sev==='critical'?'#ff3333':r.sev==='warning'?'#ffaa00':'#00ff88';
+  L.marker([r.lat,r.lon],{icon:reportIcon(r)})
+   .bindPopup(`<div style="padding:12px;font-family:var(--mono)">
+     <div style="font-size:0.46rem;color:${col};letter-spacing:0.15em;text-transform:uppercase;margin-bottom:3px">${r.sev.toUpperCase()} · ${r.type}</div>
+     <div style="font-size:0.8rem;font-weight:700;color:#b8d4c8;margin-bottom:3px;font-family:var(--display)">${r.id}</div>
+     <div style="font-size:0.55rem;color:#00aaff;margin-bottom:6px">📍 ${r.loc}</div>
+     <div style="font-size:0.6rem;color:#445566;line-height:1.5;margin-bottom:7px">${r.note.substring(0,100)}…</div>
+     <button onclick="showReport('${r.id}')" style="
+       width:100%;padding:5px;border:1px solid ${col}55;border-radius:2px;
+       background:${col}12;color:${col};cursor:pointer;
+       font-family:var(--mono);font-size:0.52rem;letter-spacing:0.08em">
+       → OPEN FULL REPORT
+     </button>
+   </div>`,{maxWidth:250})
+   .on('click',()=>showReport(r.id))
+   .addTo(LG.reports);
+});
+
+// ══════════════════════════════════════════════════════════
+//  LAYER LIST (sidebar)
+// ══════════════════════════════════════════════════════════
+const llEl=document.getElementById('layer-list');
+LAYER_DEFS.forEach(def=>{
+  const d=document.createElement('div');
+  d.className='lyr'+(def.on?' on':'');d.id='li-'+def.id;
+  d.innerHTML=`
+    <div class="lyr-ic">${def.icon}</div>
+    <div class="lyr-n">${def.name}<small>${def.desc}</small></div>
+    <div class="tog${def.on?' on':''}" id="tog-${def.id}"></div>`;
+  d.onclick=()=>{
+    const on=LG[def.id]._map;
+    on?map.removeLayer(LG[def.id]):LG[def.id].addTo(map);
+    d.classList.toggle('on',!on);
+    document.getElementById('tog-'+def.id).classList.toggle('on',!on);
+  };
+  llEl.appendChild(d);
+});
+
+// ══════════════════════════════════════════════════════════
+//  LIVE FEED (sidebar)
+// ══════════════════════════════════════════════════════════
+const feedEl=document.getElementById('feed');
+document.getElementById('feed-count').textContent=`(${REPORTS.length})`;
+
+function buildFeed(){
+  feedEl.innerHTML='';
+  [...REPORTS].sort((a,b)=>{
+    const o={critical:0,warning:1,normal:2};
+    return o[a.sev]-o[b.sev];
+  }).forEach(r=>{
+    const d=document.createElement('div');
+    d.className=`feed-item ${r.sev}`;d.id='fi-'+r.id;
+    const team=TEAM.find(t=>t.id===r.team);
+    d.innerHTML=`
+      <div class="fi-head">
+        <div class="fi-type ${r.sev}">${r.sev.toUpperCase()}</div>
+        <div class="fi-time">${r.time} SGT</div>
+      </div>
+      <div class="fi-title">${r.id} · ${r.type}</div>
+      <div class="fi-sub">📍 ${r.loc.split('—')[0].trim()} · ${team?.name||r.team}</div>
+      <div class="fi-media">
+        ${r.thumbs.map(t=>`
+          <div class="fi-thumb" onclick="previewMedia('${t.type}','${t.emoji}','${t.label}','${r.id}')" title="${t.label}">
+            ${t.type==='vid'
+              ?`<span style="font-size:0.8rem">▶</span>`
+              :`<span style="font-size:0.9rem">${t.emoji}</span>`}
+            <span class="badge">${t.type==='vid'?'VID':'IMG'}</span>
+          </div>`).join('')}
+      </div>`;
+    d.onclick=(e)=>{
+      if(e.target.closest('.fi-thumb'))return;
+      showReport(r.id);
+      map.flyTo([r.lat,r.lon],15,{duration:0.8});
+    };
+    feedEl.appendChild(d);
+  });
+}
+buildFeed();
+
+// ══════════════════════════════════════════════════════════
+//  REPORT DETAIL VIEW
+// ══════════════════════════════════════════════════════════
+function showReport(id){
+  const r=REPORTS.find(x=>x.id===id);
+  if(!r)return;
+  const team=TEAM.find(t=>t.id===r.team);
+  const col=r.sev==='critical'?'#ff3333':r.sev==='warning'?'#ffaa00':'#00ff88';
+
+  document.getElementById('insp-panel').innerHTML=`
+    <div class="insp-card">
+      <div class="ic-header">
+        <div class="ic-sev ${r.sev}">${r.sev.toUpperCase()}</div>
+        <div class="ic-id">${r.id} · ${r.time} SGT</div>
+      </div>
+      <div class="ic-title">${r.type}</div>
+      <div class="ic-loc">📍 ${r.loc}</div>
+      <div class="ic-grid">
+        <div class="ic-box"><span class="ic-val">${r.temp}</span><span class="ic-key">Temperature</span></div>
+        <div class="ic-box"><span class="ic-val">${r.pressure}</span><span class="ic-key">Pressure</span></div>
+        <div class="ic-box"><span class="ic-val">${r.material}</span><span class="ic-key">Material</span></div>
+        <div class="ic-box"><span class="ic-val">${r.installed}</span><span class="ic-key">Installed</span></div>
+      </div>
+      <div class="ic-note">${r.note}</div>
+      <div class="ic-media-row">
+        ${r.thumbs.map(t=>`
+          <div class="ic-thumb" onclick="previewMedia('${t.type}','${t.emoji}','${t.label}','${r.id}')" title="${t.label}">
+            ${t.type==='vid'
+              ?`<span style="font-size:1.2rem">▶</span><div class="vid-badge">▶</div>`
+              :`<span style="font-size:1.4rem">${t.emoji}</span>`}
+          </div>`).join('')}
+      </div>
+      <div style="font-family:var(--mono);font-size:0.5rem;color:var(--muted);
+        margin-bottom:7px">Inspector: ${r.inspector} · ${team?.unit||''}</div>
+      <div class="action-row">
+        <div class="act-btn ack" onclick="ackReport('${r.id}')">✓ Ack</div>
+        <div class="act-btn flag" onclick="flagReport('${r.id}')">⚑ Flag</div>
+        <div class="act-btn escalate" onclick="escalateReport('${r.id}')">↑ Escalate</div>
+      </div>
+    </div>`;
+
+  // Highlight in feed
+  document.querySelectorAll('.feed-item').forEach(f=>f.style.background='');
+  const fi=document.getElementById('fi-'+id);
+  if(fi){fi.style.background='rgba(0,255,136,0.04)';fi.scrollIntoView({behavior:'smooth',block:'nearest'});}
+
+  // Auto-preview first image
+  if(r.thumbs.length)previewMedia(r.thumbs[0].type,r.thumbs[0].emoji,r.thumbs[0].label,id);
+
+  document.getElementById('up-loc').value=r.loc.split('—')[0].trim();
+}
+
+// ══════════════════════════════════════════════════════════
+//  MEDIA PREVIEW
+// ══════════════════════════════════════════════════════════
+function previewMedia(type,emoji,label,rptId){
+  const img=document.getElementById('media-img');
+  const vid=document.getElementById('media-video');
+  const ph=document.getElementById('media-placeholder');
+  const badge=document.getElementById('media-badge');
+
+  img.style.display='none';vid.style.display='none';ph.style.display='none';
+  badge.style.display='flex';badge.textContent=type==='vid'?'▶ VIDEO FEED':'📷 '+label.toUpperCase();
+
+  if(type==='vid'){
+    // Simulate video with placeholder canvas
+    vid.style.display='none';
+    img.style.display='block';
+    // Use a coloured gradient as placeholder for the "video"
+    img.src=`data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='200'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23040d1a'/%3E%3Cstop offset='1' stop-color='%230a1f30'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect fill='url(%23g)' width='340' height='200'/%3E%3Ctext x='170' y='85' text-anchor='middle' fill='%2300ff88' font-size='32'%3E▶%3C/text%3E%3Ctext x='170' y='115' text-anchor='middle' fill='%23445566' font-size='11' font-family='monospace'%3EVIDEO FEED — ${encodeURIComponent(rptId)}%3C/text%3E%3Ctext x='170' y='135' text-anchor='middle' fill='%23445566' font-size='10' font-family='monospace'%3E${encodeURIComponent(label)}%3C/text%3E%3C/svg%3E`;
+  } else {
+    img.style.display='block';
+    // Simulate inspection image with SVG placeholder
+    const c=rptId.includes('001')?'%23ff333322':rptId.includes('003')?'%2300aaff22':'%2300ff8822';
+    img.src=`data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='200'%3E%3Crect fill='%23060c12' width='340' height='200'/%3E%3Crect fill='${c}' x='20' y='20' width='300' height='160' rx='4'/%3E%3Ctext x='170' y='85' text-anchor='middle' fill='%23b8d4c8' font-size='28'%3E${encodeURIComponent(emoji)}%3C/text%3E%3Ctext x='170' y='115' text-anchor='middle' fill='%23445566' font-size='10' font-family='monospace'%3EINSPECTION IMAGE%3C/text%3E%3Ctext x='170' y='135' text-anchor='middle' fill='%23445566' font-size='9' font-family='monospace'%3E${encodeURIComponent(rptId)} — ${encodeURIComponent(label)}%3C/text%3E%3C/svg%3E`;
+  }
+  toast(`📡 Viewing: ${label} — ${rptId}`);
+}
+
+function clearMedia(){
+  document.getElementById('media-img').style.display='none';
+  document.getElementById('media-video').style.display='none';
+  document.getElementById('media-placeholder').style.display='flex';
+  document.getElementById('media-badge').style.display='none';
+}
+
+function fullscreenMedia(){
+  const img=document.getElementById('media-img');
+  if(img.style.display!=='none')img.requestFullscreen?.();
+  else document.getElementById('media-video').requestFullscreen?.();
+}
+
+// ══════════════════════════════════════════════════════════
+//  REPORT ACTIONS
+// ══════════════════════════════════════════════════════════
+function ackReport(id){
+  toast(`✓ ${id} acknowledged — team notified`);
+  addMsg('CMD-02',`✓ Report ${id} acknowledged by command`,'system');
+}
+function flagReport(id){
+  toast(`⚑ ${id} flagged for review`);
+  addMsg('CMD-02',`⚑ ${id} flagged — engineering review required`,'warning');
+}
+function escalateReport(id){
+  toast(`↑ ${id} ESCALATED — duty manager alerted`);
+  addMsg('CMD-02',`🚨 ESCALATION: ${id} — Duty Manager and Senior Engineer notified`,'critical');
+}
+
+// ══════════════════════════════════════════════════════════
+//  UPLOAD / SEND REPORT
+// ══════════════════════════════════════════════════════════
+let pendingFiles=[];
+
+document.getElementById('file-input').addEventListener('change',function(){
+  pendingFiles=Array.from(this.files);
+  if(pendingFiles.length){
+    toast(`📎 ${pendingFiles.length} file(s) ready to send`);
+  }
+});
+
+function triggerUpload(type){
+  const fi=document.getElementById('file-input');
+  if(type==='image')fi.accept='image/*';
+  else if(type==='video')fi.accept='video/*';
+  else fi.accept='*/*';
+  fi.click();
+}
+
+function captureLocation(){
+  if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(p=>{
+      const loc=`${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`;
+      document.getElementById('up-loc').value=loc;
+      toast(`📍 Location captured: ${loc}`);
+    },()=>toast('⚠ Location unavailable'));
+  }
+}
+
+function sendReport(){
+  const type=document.getElementById('up-type').value;
+  const sev=document.getElementById('up-sev').value;
+  const loc=document.getElementById('up-loc').value.trim();
+  const note=document.getElementById('up-note').value.trim();
+
+  if(!type){toast('⚠ Select a report type first');return;}
+  if(!loc){toast('⚠ Enter a location description');return;}
+
+  const btn=document.getElementById('send-btn');
+  const prog=document.getElementById('prog-wrap');
+  const bar=document.getElementById('prog-bar');
+  btn.disabled=true;prog.style.display='block';bar.style.width='0%';
+
+  // Simulate upload progress
+  let p=0;
+  const iv=setInterval(()=>{
+    p+=Math.random()*18+5;if(p>100)p=100;
+    bar.style.width=p+'%';
+    if(p>=100){
+      clearInterval(iv);
+      setTimeout(()=>{
+        prog.style.display='none';btn.disabled=false;bar.style.width='0%';
+        // Add to feed
+        const newId=`RPT-${String(REPORTS.length+1).padStart(3,'0')}`;
+        const newRpt={
+          id:newId,sev,type,team:'LW',lat:SG[0]+rnd(-0.02,0.02),lon:SG[1]+rnd(-0.04,0.04),
+          loc:loc,unit:'FIELD-CMD',note:note||'Field inspection report submitted.',
+          temp:'—',pressure:'—',material:'—',installed:'—',
+          time:new Date().toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit'}),
+          inspector:'You',thumbs:pendingFiles.map(f=>({type:f.type.startsWith('video')?'vid':'img',emoji:'📎',label:f.name})),
+          dispatched:true,
+        };
+        REPORTS.unshift(newRpt);
+        buildFeed();
+        document.getElementById('feed-count').textContent=`(${REPORTS.length})`;
+        // Clear form
+        document.getElementById('up-type').value='';
+        document.getElementById('up-sev').value='normal';
+        document.getElementById('up-loc').value='';
+        document.getElementById('up-note').value='';
+        pendingFiles=[];
+        toast(`✅ ${newId} broadcast to all team members`);
+        addMsg('CMD',`📤 New report ${newId} submitted: ${type} at ${loc}`,'normal');
+      },400);
+    }
+  },60);
+}
+
+function rnd(min,max){return min+Math.random()*(max-min)}
+
+// ══════════════════════════════════════════════════════════
+//  TEAM CHAT
+// ══════════════════════════════════════════════════════════
+const INIT_MSGS=[
+  {user:'A1', text:'On site at Jurong Island. Gas readings confirming leak at VS-4. Cordoning off now.', sev:'critical', time:'09:14'},
+  {user:'CMD', text:'Roger FIELD-01. EMA alerted. SP PowerGrid on standby. Confirm when zone secured.', sev:'normal', time:'09:16'},
+  {user:'KH', text:'BT Canal water level 1.8m and rising. Flow rate increasing past 2hrs. Monitoring.', sev:'warning', time:'11:06'},
+  {user:'SS', text:'Marina Bay node MB-7 inspection complete. Wall loss 12% — within limits. Logged.', sev:'normal', time:'10:34'},
+  {user:'PN', text:'Bridge crossing BC-12 passed annual check. No issues. Report uploaded.', sev:'normal', time:'13:22'},
+  {user:'LW', text:'⚡ ALERT: 22kV cable exposed at SPC-08. Exclusion zone established. Need urgent response.', sev:'critical', time:'14:47'},
+  {user:'CMD', text:'All units: SPC-08 declared critical. SP PowerGrid ETD 15 min. Hold perimeter.', sev:'critical', time:'14:49'},
+];
+
+const TEAM_MAP=Object.fromEntries(TEAM.map(t=>[t.id,t]));
+const msgFeed=document.getElementById('msg-feed');
+
+function addMsg(userId,text,sev='normal',time=null){
+  const m=TEAM_MAP[userId];
+  const col=m?m.color:sev==='critical'?'#ff3333':sev==='warning'?'#ffaa00':'#00ff88';
+  const bg=m?m.bg:'rgba(0,255,136,0.1)';
+  const t=time||new Date().toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit'});
+  const d=document.createElement('div');
+  d.className='msg-row';
+  d.innerHTML=`
+    <div class="msg-av" style="color:${col};background:${bg};border-color:${col}">${userId.substring(0,2)}</div>
+    <div class="msg-body">
+      <div class="msg-meta">${m?m.name:userId} · ${t} SGT</div>
+      <div class="msg-text" style="color:${sev==='critical'?'#ff9999':sev==='warning'?'#ffcc66':''}">${text}</div>
+    </div>`;
+  msgFeed.appendChild(d);
+  msgFeed.scrollTop=msgFeed.scrollHeight;
+}
+
+// Seed initial messages
+INIT_MSGS.forEach(m=>addMsg(m.user,m.text,m.sev,m.time));
+
+function sendMsg(prefill=''){
+  const inp=document.getElementById('msg-in');
+  if(prefill){inp.value=prefill;inp.focus();return;}
+  const txt=inp.value.trim();
+  if(!txt)return;
+  addMsg('CMD',txt,'normal');
+  inp.value='';
+  // Simulate response after 2s
+  setTimeout(()=>{
+    const replies=['Roger that, noted.','Acknowledged. Updating status.','Copy. On it.','Confirmed — will report back.'];
+    const team=TEAM[Math.floor(Math.random()*TEAM.length)];
+    addMsg(team.id,replies[Math.floor(Math.random()*replies.length)],'normal');
+  },1500+Math.random()*2000);
+}
+document.getElementById('msg-in').addEventListener('keydown',e=>{if(e.key==='Enter')sendMsg();});
+
+// ══════════════════════════════════════════════════════════
+//  MAP EVENTS
+// ══════════════════════════════════════════════════════════
+map.on('mousemove',e=>{
+  document.getElementById('m-lat').textContent=e.latlng.lat.toFixed(5);
+  document.getElementById('m-lng').textContent=e.latlng.lng.toFixed(5);
+});
+map.on('zoomend',()=>document.getElementById('m-z').textContent=map.getZoom());
+
+function resetView(){map.flyTo(SG,12,{duration:1.0});}
+
+function locateMe(){
+  map.locate({setView:true,maxZoom:15});
+  map.once('locationfound',e=>toast(`📍 Position fixed: ${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)}`));
+  map.once('locationerror',()=>toast('⚠ Location unavailable'));
+}
+
+// Grid overlay
+let gridOn=false;
+function toggleGrid(){
+  gridOn=!gridOn;
+  document.getElementById('grid-overlay').style.display=gridOn?'block':'none';
+  document.getElementById('grid-btn').classList.toggle('on',gridOn);
+}
+
+// ══════════════════════════════════════════════════════════
+//  SEARCH
+// ══════════════════════════════════════════════════════════
+function doSearch(){
+  const q=document.getElementById('srch').value.trim();
+  if(!q)return;
+  fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q+' Singapore')}&format=json&limit=1&countrycodes=sg`)
+  .then(r=>r.json()).then(d=>{
+    if(d.length){map.flyTo([+d[0].lat,+d[0].lon],15,{duration:0.8});toast(`📍 ${d[0].display_name.split(',')[0]}`);}
+    else toast('⚠ Location not found');
+  }).catch(()=>toast('⚠ Search unavailable'));
+}
+document.getElementById('srch').addEventListener('keydown',e=>{if(e.key==='Enter')doSearch();});
+
+// ══════════════════════════════════════════════════════════
+//  LIVE CLOCK + AUTO-REFRESH SIMULATION
+// ══════════════════════════════════════════════════════════
+function tick(){
+  const now=new Date();
+  const sgt=new Date(now.getTime()+8*3600000);
+  document.getElementById('sys-time').textContent=
+    sgt.toISOString().substr(11,8)+' SGT';
+}
+tick();setInterval(tick,1000);
+
+// Simulate live incoming report every 45 seconds
+let autoCount=0;
+setInterval(()=>{
+  autoCount++;
+  const types=['Pipeline Inspection','Flood Monitoring','Structural Assessment','Debris Detection'];
+  const sevs=['normal','normal','warning'];
+  const t=types[autoCount%types.length];
+  const s=sevs[autoCount%sevs.length];
+  const locs=['Tuas Industrial Area','Punggol Waterway','Sembawang Shipyard','Changi Coastal Pipe'];
+  const l=locs[autoCount%locs.length];
+  const teamM=TEAM[autoCount%TEAM.length];
+  const newId=`LIVE-${String(autoCount).padStart(3,'0')}`;
+  const newRpt={
+    id:newId,sev:s,type:t,team:teamM.id,
+    lat:SG[0]+rnd(-0.06,0.06),lon:SG[1]+rnd(-0.1,0.1),
+    loc:l,unit:teamM.unit,note:`Auto-logged field observation from ${teamM.name}. ${t} completed. Results nominal.`,
+    temp:Math.round(29+Math.random()*4)+'°C',pressure:(5+Math.random()*4).toFixed(1)+' bar',
+    material:'API 5L',installed:2005+autoCount%15,
+    time:new Date().toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit'}),
+    inspector:teamM.name,thumbs:[{type:'img',emoji:'📷',label:'Auto-capture'}],
+    dispatched:true,
+  };
+  REPORTS.unshift(newRpt);
+  buildFeed();
+  document.getElementById('feed-count').textContent=`(${REPORTS.length})`;
+  addMsg(teamM.id,`📍 New ${s} report submitted from ${l} — ${newId}`,'normal');
+  toast(`📡 Incoming: ${newId} from ${teamM.name}`);
+},45000);
+
+function toast(msg){
+  document.querySelectorAll('.toast').forEach(t=>t.remove());
+  const t=document.createElement('div');t.className='toast';t.textContent=msg;
+  document.body.appendChild(t);setTimeout(()=>t.remove(),3300);
+}
+
+// Boot
+toast('⬡ FieldOps SG online · All 5 field units connected · 5 active reports');
+</script>
+</body>
+</html>
